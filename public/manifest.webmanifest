@@ -1,0 +1,18 @@
+{
+  "name": "Zack & Medelin · Pedidos y Cocina",
+  "short_name": "Zack & Medelin",
+  "description": "Sistema en tiempo real de pedidos, cocina, entregas, fiados y caja semanal.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070709",
+  "theme_color": "#070709",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
