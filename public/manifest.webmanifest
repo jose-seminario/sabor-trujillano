@@ -1,7 +1,7 @@
 {
-  "name": "Zack & Medelin · Pedidos y Cocina",
-  "short_name": "Zack & Medelin",
-  "description": "Sistema en tiempo real de pedidos, cocina, entregas, fiados y caja semanal.",
+  "name": "Sabor Trujillano · Desayunos y Almuerzos",
+  "short_name": "Sabor Trujillano",
+  "description": "Sistema en tiempo real de pedidos, cocina, entregas, fiados y caja semanal para Sabor Trujillano.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#070709",
@@ -9,9 +9,9 @@
   "lang": "es",
   "icons": [
     {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/logo-mark.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

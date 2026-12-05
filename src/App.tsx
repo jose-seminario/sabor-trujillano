@@ -93,7 +93,7 @@ export function App() {
   if (!authReady) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[#070709] text-xs text-zinc-400">
-        Cargando Zack &amp; Medelin...
+        Cargando Sabor Trujillano...
       </div>
     );
   }

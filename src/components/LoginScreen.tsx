@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Delete, Lock, ShieldCheck, UtensilsCrossed } from 'lucide-react';
+import { Delete, Lock, ShieldCheck } from 'lucide-react';
 import { STAFF_PROFILES, toStaffEmail, toStaffPassword } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 
@@ -72,13 +72,14 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
       <div className="pointer-events-none absolute -top-40 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-amber-500/10 blur-[120px]" />
 
       <div className="relative w-full max-w-sm">
-        <div className="mb-8 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-[#111115] shadow-lg shadow-black/50">
-            <UtensilsCrossed className="h-5 w-5 text-amber-400" />
-          </div>
-          <h1 className="text-xl font-bold tracking-tight text-white">Zack &amp; Medelin</h1>
-          <p className="mt-1 text-xs text-zinc-400">
-            Pedidos, cocina en vivo, fiados y caja semanal
+        <div className="mb-6 flex flex-col items-center text-center">
+          <img
+            src="/logo-sabor-trujillano.png"
+            alt="Sabor Trujillano · Desayunos y Almuerzos"
+            className="mx-auto h-auto w-64 object-contain mix-blend-screen sm:w-72"
+          />
+          <p className="mt-2 text-xs text-zinc-400">
+            Sistema interno · Zack y Medelin
           </p>
         </div>
 

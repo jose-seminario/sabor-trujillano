@@ -70,7 +70,7 @@ export function FiadosView({
 
   const buildWhatsAppUrl = (entry: CustomerBalance): string => {
     const lines = [
-      `Hola ${entry.customer.name}, te comparto el resumen de tu cuenta con Zack & Medelin:`,
+      `Hola ${entry.customer.name}, te comparto el resumen de tu cuenta con Sabor Trujillano:`,
       ...entry.openOrders.map((o) => {
         const rem = roundMoney(o.total_amount - o.amount_paid);
         return `• ${formatShortDate(o.delivery_date)}: ${o.quantity}× ${o.item_name} (${formatUSD(rem)})`;

@@ -61,13 +61,17 @@ export function AppShell({
       <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#070709]/85 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 font-mono text-xs font-bold text-amber-400">
-              Z&amp;M
+            <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-amber-500/30 bg-[#0B0B0E]">
+              <img
+                src="/logo-mark.png"
+                alt="Sabor Trujillano"
+                className="h-8 w-8 object-contain mix-blend-screen"
+              />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold tracking-tight text-white">
-                  Zack &amp; Medelin
+                  Sabor Trujillano
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
