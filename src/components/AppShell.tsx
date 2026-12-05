@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import {
   BookUser,
   ChefHat,
+  KeyRound,
   LogOut,
   PackageCheck,
   RefreshCw,
@@ -18,6 +19,7 @@ interface AppShellProps {
   onTabChange: (tab: AppTab) => void;
   realtimeState: RealtimeState;
   onRefresh: () => void;
+  onOpenChangePin: () => void;
   onLogout: () => void;
   badges: {
     cocina: number;
@@ -45,6 +47,7 @@ export function AppShell({
   onTabChange,
   realtimeState,
   onRefresh,
+  onOpenChangePin,
   onLogout,
   badges,
   children,
@@ -141,6 +144,14 @@ export function AppShell({
               className="flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.08] bg-[#111115] text-zinc-400 transition hover:text-zinc-100 active:scale-95"
             >
               <RefreshCw className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onOpenChangePin}
+              title="Cambiar mi clave de 4 dígitos"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.08] bg-[#111115] text-zinc-400 transition hover:border-amber-500/30 hover:text-amber-300 active:scale-95"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"

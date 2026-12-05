@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { getLocalDateISO } from '../lib/dates';
 import { roundMoney } from '../lib/money';
 import { playNewOrderChime } from '../lib/sound';
+import { normalizeSearch } from '../lib/text';
 import type {
   CreditPayment,
   Customer,
@@ -42,6 +43,12 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
   const userRef = useRef(user);
   userRef.current = user;
 
+  const customersRef = useRef<Customer[]>([]);
+  customersRef.current = customers;
+
+  const lastSilentFetchAtRef = useRef(0);
+  const hadDisconnectRef = useRef(false);
+
   const pushToast = useCallback(
     (text: string, tone: ToastMessage['tone'] = 'info') => {
       const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -53,56 +60,95 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
     [],
   );
 
-  const fetchAll = useCallback(async () => {
-    if (!supabase || !userRef.current) return;
+  const fetchAll = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!supabase || !userRef.current) return;
+      if (!options?.silent) {
+        setLoading(true);
+      }
 
-    const [menuRes, custRes, orderRes, payRes, expRes] = await Promise.all([
-      supabase
-        .from('menu_items')
-        .select('*')
-        .order('sort_order', { ascending: true })
-        .order('name', { ascending: true }),
-      supabase
-        .from('customers')
-        .select('*')
-        .order('name', { ascending: true }),
-      supabase
-        .from('orders')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(1500),
-      supabase
-        .from('credit_payments')
-        .select('*')
-        .order('payment_date', { ascending: false })
-        .order('created_at', { ascending: false })
-        .limit(800),
-      supabase
-        .from('expenses')
-        .select('*')
-        .order('expense_date', { ascending: false })
-        .order('created_at', { ascending: false })
-        .limit(800),
-    ]);
+      const [menuRes, custRes, orderRes, openFiadoRes, payRes, expRes] = await Promise.all([
+        supabase
+          .from('menu_items')
+          .select('*')
+          .order('sort_order', { ascending: true })
+          .order('name', { ascending: true }),
+        supabase
+          .from('customers')
+          .select('*')
+          .order('name', { ascending: true }),
+        supabase
+          .from('orders')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(1500),
+        supabase
+          .from('orders')
+          .select('*')
+          .eq('is_fiado_open', true)
+          .order('delivery_date', { ascending: true }),
+        supabase
+          .from('credit_payments')
+          .select('*')
+          .order('payment_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(1000),
+        supabase
+          .from('expenses')
+          .select('*')
+          .order('expense_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(1000),
+      ]);
 
-    if (menuRes.error || custRes.error || orderRes.error || payRes.error || expRes.error) {
-      const firstErr =
-        menuRes.error || custRes.error || orderRes.error || payRes.error || expRes.error;
-      pushToast(`Error cargando datos: ${firstErr?.message ?? 'desconocido'}`, 'error');
+      if (
+        menuRes.error ||
+        custRes.error ||
+        orderRes.error ||
+        openFiadoRes.error ||
+        payRes.error ||
+        expRes.error
+      ) {
+        const firstErr =
+          menuRes.error ||
+          custRes.error ||
+          orderRes.error ||
+          openFiadoRes.error ||
+          payRes.error ||
+          expRes.error;
+        pushToast(`Error cargando datos: ${firstErr?.message ?? 'desconocido'}`, 'error');
+        setLoading(false);
+        return;
+      }
+
+      // Merge recent 1500 orders + all unbounded open fiados without duplicates
+      const mergedOrdersMap = new Map<number, Order>();
+      for (const raw of orderRes.data ?? []) {
+        const norm = normalizeOrder(raw as Record<string, unknown>);
+        mergedOrdersMap.set(norm.id, norm);
+      }
+      for (const raw of openFiadoRes.data ?? []) {
+        const norm = normalizeOrder(raw as Record<string, unknown>);
+        mergedOrdersMap.set(norm.id, norm);
+      }
+      const mergedOrders = Array.from(mergedOrdersMap.values()).sort((a, b) =>
+        b.created_at.localeCompare(a.created_at) || b.id - a.id,
+      );
+
+      setMenuItems((menuRes.data ?? []).map(normalizeMenuItem));
+      setCustomers(custRes.data ?? []);
+      setOrders(mergedOrders);
+      setCreditPayments((payRes.data ?? []).map(normalizeCreditPayment));
+      setExpenses((expRes.data ?? []).map(normalizeExpense));
       setLoading(false);
-      return;
-    }
+    },
+    [pushToast],
+  );
 
-    setMenuItems((menuRes.data ?? []).map(normalizeMenuItem));
-    setCustomers(custRes.data ?? []);
-    setOrders((orderRes.data ?? []).map(normalizeOrder));
-    setCreditPayments((payRes.data ?? []).map(normalizeCreditPayment));
-    setExpenses((expRes.data ?? []).map(normalizeExpense));
-    setLoading(false);
-  }, [pushToast]);
+  const userId = user?.id ?? null;
 
   useEffect(() => {
-    if (!user || !supabase) {
+    if (!userId || !supabase) {
       setMenuItems([]);
       setCustomers([]);
       setOrders([]);
@@ -112,8 +158,8 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
       return;
     }
 
-    setLoading(true);
-    void fetchAll();
+    hadDisconnectRef.current = false;
+    void fetchAll({ silent: false });
 
     let channel: RealtimeChannel | null = null;
     setRealtimeState('connecting');
@@ -142,7 +188,9 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
           } else if (payload.eventType === 'UPDATE') {
             const updated = normalizeOrder(payload.new as Record<string, unknown>);
             setOrders((prev) =>
-              prev.map((o) => (o.id === updated.id ? updated : o)),
+              prev.some((o) => o.id === updated.id)
+                ? prev.map((o) => (o.id === updated.id ? updated : o))
+                : [updated, ...prev],
             );
           } else if (payload.eventType === 'DELETE') {
             const oldRow = payload.old as { id?: number };
@@ -196,6 +244,20 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
                 .map((c) => (c.id === cust.id ? cust : c))
                 .sort((a, b) => a.name.localeCompare(b.name)),
             );
+            setOrders((prev) =>
+              prev.map((o) =>
+                o.customer_id === cust.id && o.customer_name !== cust.name
+                  ? { ...o, customer_name: cust.name }
+                  : o,
+              ),
+            );
+            setCreditPayments((prev) =>
+              prev.map((p) =>
+                p.customer_id === cust.id && p.customer_name !== cust.name
+                  ? { ...p, customer_name: cust.name }
+                  : p,
+              ),
+            );
           } else if (payload.eventType === 'DELETE') {
             const oldRow = payload.old as { id?: number };
             if (oldRow?.id) {
@@ -213,6 +275,9 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
             setCreditPayments((prev) =>
               prev.some((p) => p.id === pay.id) ? prev : [pay, ...prev],
             );
+          } else if (payload.eventType === 'UPDATE') {
+            const pay = normalizeCreditPayment(payload.new as Record<string, unknown>);
+            setCreditPayments((prev) => prev.map((p) => (p.id === pay.id ? pay : p)));
           } else if (payload.eventType === 'DELETE') {
             const oldRow = payload.old as { id?: number };
             if (oldRow?.id) {
@@ -244,17 +309,44 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           setRealtimeState('live');
+          if (hadDisconnectRef.current) {
+            hadDisconnectRef.current = false;
+            void fetchAll({ silent: true });
+          }
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          hadDisconnectRef.current = true;
           setRealtimeState('reconnecting');
         }
       });
 
+    // Catch up silently when returning from phone lock screen or regaining connectivity
+    const maybeSilentResync = () => {
+      const now = Date.now();
+      if (now - lastSilentFetchAtRef.current < 5000) return;
+      lastSilentFetchAtRef.current = now;
+      void fetchAll({ silent: true });
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        maybeSilentResync();
+      }
+    };
+    const onOnline = () => {
+      maybeSilentResync();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('online', onOnline);
+
     return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('online', onOnline);
       if (channel && supabase) {
         void supabase.removeChannel(channel);
       }
     };
-  }, [user, fetchAll, pushToast]);
+  }, [userId, fetchAll, pushToast]);
 
   // Derived customer debt map & full balances
   const customerBalances = useMemo<CustomerBalance[]>(() => {
@@ -312,6 +404,13 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
       const cleanName = input.name.trim();
       if (!cleanName) return null;
 
+      const normNew = normalizeSearch(cleanName);
+      const existing = customersRef.current.find((c) => normalizeSearch(c.name) === normNew);
+      if (existing) {
+        pushToast(`Ya existe un cliente llamado "${existing.name}"`, 'warning');
+        return null;
+      }
+
       const { data, error } = await supabase
         .from('customers')
         .insert({
@@ -323,7 +422,11 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
         .single();
 
       if (error) {
-        pushToast(`No se pudo crear el cliente: ${error.message}`, 'error');
+        if (error.code === '23505') {
+          pushToast(`Ya existe un cliente con el nombre "${cleanName}"`, 'warning');
+        } else {
+          pushToast(`No se pudo crear el cliente: ${error.message}`, 'error');
+        }
         return null;
       }
 
@@ -343,6 +446,15 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
       const cleanName = input.name.trim();
       if (!cleanName) return false;
 
+      const normNew = normalizeSearch(cleanName);
+      const duplicate = customersRef.current.find(
+        (c) => c.id !== id && normalizeSearch(c.name) === normNew,
+      );
+      if (duplicate) {
+        pushToast(`Ya existe otro cliente llamado "${duplicate.name}"`, 'warning');
+        return false;
+      }
+
       const { data, error } = await supabase
         .from('customers')
         .update({
@@ -355,7 +467,11 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
         .single();
 
       if (error) {
-        pushToast(`Error actualizando cliente: ${error.message}`, 'error');
+        if (error.code === '23505') {
+          pushToast(`Ya existe otro cliente llamado "${cleanName}"`, 'warning');
+        } else {
+          pushToast(`Error actualizando cliente: ${error.message}`, 'error');
+        }
         return false;
       }
 
@@ -363,6 +479,20 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
         prev
           .map((c) => (c.id === id ? data : c))
           .sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.customer_id === id && o.customer_name !== cleanName
+            ? { ...o, customer_name: cleanName }
+            : o,
+        ),
+      );
+      setCreditPayments((prev) =>
+        prev.map((p) =>
+          p.customer_id === id && p.customer_name !== cleanName
+            ? { ...p, customer_name: cleanName }
+            : p,
+        ),
       );
       pushToast('Cliente actualizado', 'success');
       return true;
@@ -420,8 +550,8 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
   );
 
   const markDishBatchReady = useCallback(
-    async (deliveryDate: string, itemName: string): Promise<boolean> => {
-      if (!supabase) return false;
+    async (orderIds: number[], itemName: string): Promise<boolean> => {
+      if (!supabase || orderIds.length === 0) return false;
       const nowIso = new Date().toISOString();
 
       const { data, error } = await supabase
@@ -430,8 +560,7 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
           kitchen_status: 'listo',
           ready_at: nowIso,
         })
-        .eq('delivery_date', deliveryDate)
-        .eq('item_name', itemName)
+        .in('id', orderIds)
         .eq('kitchen_status', 'pendiente')
         .select('*');
 
@@ -485,6 +614,9 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
 
       const normalized = normalizeOrder(data);
       setOrders((prev) => prev.map((o) => (o.id === orderId ? normalized : o)));
+      if (nextStatus === 'cancelado') {
+        pushToast('Pedido cancelado', 'info');
+      }
       return true;
     },
     [pushToast],
@@ -622,7 +754,7 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
         return false;
       }
 
-      await fetchAll();
+      await fetchAll({ silent: true });
       pushToast('Pago registrado correctamente', 'success');
       return true;
     },

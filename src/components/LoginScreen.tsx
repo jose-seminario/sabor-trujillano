@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Delete, Lock, ShieldCheck } from 'lucide-react';
 import logoBanner from '../assets/logo-sabor-trujillano.png';
 import { STAFF_PROFILES, toStaffEmail, toStaffPassword } from '../lib/auth';
@@ -51,19 +51,22 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
     setPin((prev) => prev.slice(0, -1));
   };
 
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    if (e.key >= '0' && e.key <= '9') {
+      handleDigit(e.key);
+    } else if (e.key === 'Backspace') {
+      handleBackspace();
+    } else if (e.key === 'Enter' && pin.length === 4) {
+      void submitPin(pin);
+    }
+  };
+
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key >= '0' && e.key <= '9') {
-        handleDigit(e.key);
-      } else if (e.key === 'Backspace') {
-        handleBackspace();
-      } else if (e.key === 'Enter' && pin.length === 4) {
-        void submitPin(pin);
-      }
-    };
+    const onKeyDown = (e: KeyboardEvent) => keyHandlerRef.current(e);
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  }, []);
 
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 

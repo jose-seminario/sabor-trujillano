@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChefHat,
@@ -20,7 +20,7 @@ interface KitchenViewProps {
   onDateChange: (date: string) => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
-  onMarkDishBatchReady: (deliveryDate: string, itemName: string) => Promise<boolean>;
+  onMarkDishBatchReady: (orderIds: number[], itemName: string) => Promise<boolean>;
   onSetOrderStatus: (
     orderId: number,
     nextStatus: 'pendiente' | 'listo' | 'cancelado',
@@ -29,6 +29,7 @@ interface KitchenViewProps {
 
 interface DishBatchGroup {
   itemName: string;
+  orderIds: number[];
   totalQty: number;
   normalQty: number;
   noteBreakdown: Array<{ note: string; qty: number }>;
@@ -45,6 +46,13 @@ export function KitchenView({
 }: KitchenViewProps) {
   const [showReadySection, setShowReadySection] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (confirmCancelId === null) return;
+    const t = window.setTimeout(() => setConfirmCancelId(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [confirmCancelId]);
 
   const pendingBadgeByDate = useMemo(() => {
     const map: Record<string, number> = {};
@@ -83,15 +91,17 @@ export function KitchenView({
   const dishBatches = useMemo<DishBatchGroup[]>(() => {
     const map = new Map<
       string,
-      { totalQty: number; normalQty: number; notes: Map<string, number> }
+      { orderIds: number[]; totalQty: number; normalQty: number; notes: Map<string, number> }
     >();
 
     for (const o of pendingOrders) {
       const entry = map.get(o.item_name) ?? {
+        orderIds: [],
         totalQty: 0,
         normalQty: 0,
         notes: new Map<string, number>(),
       };
+      entry.orderIds.push(o.id);
       entry.totalQty += o.quantity;
       const cleanNote = o.note?.trim();
       if (cleanNote) {
@@ -105,6 +115,7 @@ export function KitchenView({
     return Array.from(map.entries())
       .map(([itemName, data]) => ({
         itemName,
+        orderIds: data.orderIds,
         totalQty: data.totalQty,
         normalQty: data.normalQty,
         noteBreakdown: Array.from(data.notes.entries()).map(([note, qty]) => ({
@@ -120,9 +131,9 @@ export function KitchenView({
     [pendingOrders],
   );
 
-  const handleBatchReady = async (itemName: string) => {
-    setBusyKey(`batch:${itemName}`);
-    await onMarkDishBatchReady(selectedDate, itemName);
+  const handleBatchReady = async (batch: DishBatchGroup) => {
+    setBusyKey(`batch:${batch.itemName}`);
+    await onMarkDishBatchReady(batch.orderIds, batch.itemName);
     setBusyKey(null);
   };
 
@@ -222,7 +233,7 @@ export function KitchenView({
                   <button
                     type="button"
                     disabled={isBusy}
-                    onClick={() => void handleBatchReady(batch.itemName)}
+                    onClick={() => void handleBatchReady(batch)}
                     className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-xs font-extrabold tracking-wide text-zinc-950 transition hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-4 w-4" />
@@ -245,59 +256,76 @@ export function KitchenView({
           </h2>
 
           <div className="space-y-2">
-            {pendingOrders.map((order) => (
-              <div
-                key={order.id}
-                className="flex flex-col justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#111115] p-3.5 sm:flex-row sm:items-center"
-              >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-amber-400 tabular-nums">
-                      {order.quantity}×
-                    </span>
-                    <span className="text-sm font-bold text-white">{order.item_name}</span>
-                    <span className="text-xs text-zinc-400">→ {order.customer_name}</span>
-                    {order.is_extra && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
-                        <Sparkles className="h-2.5 w-2.5" /> Extra
+            {pendingOrders.map((order) => {
+              const confirmingCancel = confirmCancelId === order.id;
+              return (
+                <div
+                  key={order.id}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#111115] p-3.5 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-amber-400 tabular-nums">
+                        {order.quantity}×
                       </span>
-                    )}
+                      <span className="text-sm font-bold text-white">{order.item_name}</span>
+                      <span className="text-xs text-zinc-400">→ {order.customer_name}</span>
+                      {order.is_extra && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
+                          <Sparkles className="h-2.5 w-2.5" /> Extra
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {order.note ? (
+                        <span className="rounded-lg border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 text-xs font-semibold text-amber-200">
+                          Nota: {order.note}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-zinc-500">Sin nota</span>
+                      )}
+                      <span className="text-[11px] text-zinc-600">
+                        · {formatTimeShort(order.created_at)}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {order.note ? (
-                      <span className="rounded-lg border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 text-xs font-semibold text-amber-200">
-                        Nota: {order.note}
-                      </span>
+                  <div className="flex items-center gap-2 self-end sm:self-center">
+                    {confirmingCancel ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmCancelId(null);
+                          void onSetOrderStatus(order.id, 'cancelado');
+                        }}
+                        className="flex h-9 items-center gap-1 rounded-xl bg-rose-500 px-3 text-xs font-extrabold text-zinc-950 transition hover:bg-rose-400 active:scale-[0.97]"
+                      >
+                        <span>¿Cancelar?</span>
+                      </button>
                     ) : (
-                      <span className="text-[11px] text-zinc-500">Sin nota</span>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmCancelId(order.id)}
+                        title="Cancelar pedido"
+                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.07] bg-[#16161C] text-zinc-400 transition hover:border-rose-500/40 hover:text-rose-300"
+                      >
+                        <XCircle className="h-4 w-4" />
+                      </button>
                     )}
-                    <span className="text-[11px] text-zinc-600">
-                      · {formatTimeShort(order.created_at)}
-                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => void onSetOrderStatus(order.id, 'listo')}
+                      className="flex h-9 items-center gap-1.5 rounded-xl bg-emerald-500/15 px-3 text-xs font-bold text-emerald-300 ring-1 ring-emerald-500/35 transition hover:bg-emerald-500/25 active:scale-[0.97]"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>Listo</span>
+                    </button>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-2 self-end sm:self-center">
-                  <button
-                    type="button"
-                    onClick={() => void onSetOrderStatus(order.id, 'cancelado')}
-                    title="Cancelar pedido"
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.07] bg-[#16161C] text-zinc-400 transition hover:border-rose-500/40 hover:text-rose-300"
-                  >
-                    <XCircle className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void onSetOrderStatus(order.id, 'listo')}
-                    className="flex h-9 items-center gap-1.5 rounded-xl bg-emerald-500/15 px-3 text-xs font-bold text-emerald-300 ring-1 ring-emerald-500/35 transition hover:bg-emerald-500/25 active:scale-[0.97]"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>Listo</span>
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

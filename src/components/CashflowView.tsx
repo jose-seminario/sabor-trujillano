@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
+  Pencil,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -61,7 +62,16 @@ export function CashflowView({
   const [periodMode, setPeriodMode] = useState<PeriodMode>('semana');
   const [anchorDate, setAnchorDate] = useState<string>(() => getLocalDateISO());
   const [detailTab, setDetailTab] = useState<'egresos' | 'ingresos'>('egresos');
-  const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [expenseModalTarget, setExpenseModalTarget] = useState<Expense | null | undefined>(
+    undefined,
+  );
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (confirmDeleteId === null) return;
+    const t = window.setTimeout(() => setConfirmDeleteId(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [confirmDeleteId]);
 
   const range = useMemo(() => {
     if (periodMode === 'hoy') return { start: anchorDate, end: anchorDate };
@@ -224,7 +234,7 @@ export function CashflowView({
 
         <button
           type="button"
-          onClick={() => setShowExpenseModal(true)}
+          onClick={() => setExpenseModalTarget(null)}
           className="flex items-center gap-1.5 self-start rounded-full bg-rose-500 px-4 py-2 text-xs font-extrabold text-zinc-950 transition hover:bg-rose-400 active:scale-[0.98]"
         >
           <Plus className="h-4 w-4" />
@@ -422,34 +432,58 @@ export function CashflowView({
           </div>
         ) : (
           <div className="space-y-2">
-            {expensesInPeriod.map((exp) => (
-              <div
-                key={exp.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#111115] px-4 py-3"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-white">{exp.description}</p>
-                  <p className="mt-0.5 text-[11px] text-zinc-500">
-                    {formatShortDate(exp.expense_date)} ·{' '}
-                    {EXPENSE_CATEGORY_LABEL[exp.category]} · {exp.payment_method}
-                  </p>
-                </div>
+            {expensesInPeriod.map((exp) => {
+              const confirmingDelete = confirmDeleteId === exp.id;
+              return (
+                <div
+                  key={exp.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#111115] px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-white">{exp.description}</p>
+                    <p className="mt-0.5 text-[11px] text-zinc-500">
+                      {formatShortDate(exp.expense_date)} ·{' '}
+                      {EXPENSE_CATEGORY_LABEL[exp.category]} · {exp.payment_method}
+                    </p>
+                  </div>
 
-                <div className="flex items-center gap-2.5">
-                  <span className="font-mono text-sm font-bold text-rose-400 tabular-nums">
-                    -{formatUSD(exp.amount)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void onDeleteExpense(exp.id)}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] text-zinc-500 hover:text-rose-300"
-                    title="Eliminar gasto"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-bold text-rose-400 tabular-nums">
+                      -{formatUSD(exp.amount)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setExpenseModalTarget(exp)}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] text-zinc-400 hover:text-white"
+                      title="Editar gasto"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    {confirmingDelete ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmDeleteId(null);
+                          void onDeleteExpense(exp.id);
+                        }}
+                        className="rounded-lg bg-rose-500 px-2.5 py-1.5 text-[11px] font-extrabold text-zinc-950 transition hover:bg-rose-400"
+                      >
+                        ¿Borrar?
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(exp.id)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] text-zinc-500 hover:text-rose-300"
+                        title="Eliminar gasto"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )
       ) : incomeEntries.length === 0 ? (
@@ -477,12 +511,13 @@ export function CashflowView({
         </div>
       )}
 
-      {showExpenseModal && (
+      {expenseModalTarget !== undefined && (
         <ExpenseModal
-          onClose={() => setShowExpenseModal(false)}
+          expense={expenseModalTarget}
+          onClose={() => setExpenseModalTarget(undefined)}
           onSave={async (payload) => {
             const ok = await onSaveExpense(payload);
-            if (ok) setShowExpenseModal(false);
+            if (ok) setExpenseModalTarget(undefined);
             return ok;
           }}
         />

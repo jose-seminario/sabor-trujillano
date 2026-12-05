@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import { getLocalDateISO } from '../lib/dates';
-import type { ExpenseCategory, ExpensePaymentMethod } from '../types/database';
+import type { Expense, ExpenseCategory, ExpensePaymentMethod } from '../types/database';
 
 interface ExpenseModalProps {
+  expense?: Expense | null;
   onClose: () => void;
   onSave: (input: {
+    id?: number;
     expenseDate: string;
     description: string;
     category: ExpenseCategory;
@@ -27,12 +29,16 @@ const METHODS: Array<{ id: ExpensePaymentMethod; label: string }> = [
   { id: 'tarjeta', label: 'Tarjeta' },
 ];
 
-export function ExpenseModal({ onClose, onSave }: ExpenseModalProps) {
-  const [description, setDescription] = useState('');
-  const [amount, setAmount] = useState('');
-  const [category, setCategory] = useState<ExpenseCategory>('insumos');
-  const [paymentMethod, setPaymentMethod] = useState<ExpensePaymentMethod>('efectivo');
-  const [expenseDate, setExpenseDate] = useState(() => getLocalDateISO());
+export function ExpenseModal({ expense, onClose, onSave }: ExpenseModalProps) {
+  const [description, setDescription] = useState(expense?.description ?? '');
+  const [amount, setAmount] = useState(expense ? String(expense.amount) : '');
+  const [category, setCategory] = useState<ExpenseCategory>(expense?.category ?? 'insumos');
+  const [paymentMethod, setPaymentMethod] = useState<ExpensePaymentMethod>(
+    expense?.payment_method ?? 'efectivo',
+  );
+  const [expenseDate, setExpenseDate] = useState(
+    () => expense?.expense_date ?? getLocalDateISO(),
+  );
   const [saving, setSaving] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -43,6 +49,7 @@ export function ExpenseModal({ onClose, onSave }: ExpenseModalProps) {
     }
     setSaving(true);
     await onSave({
+      id: expense?.id,
       expenseDate,
       description: description.trim(),
       category,
@@ -62,7 +69,9 @@ export function ExpenseModal({ onClose, onSave }: ExpenseModalProps) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-bold text-white">Registrar gasto / compra</h2>
+          <h2 className="text-base font-bold text-white">
+            {expense ? 'Editar gasto / compra' : 'Registrar gasto / compra'}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -157,7 +166,7 @@ export function ExpenseModal({ onClose, onSave }: ExpenseModalProps) {
             disabled={saving}
             className="w-full rounded-2xl bg-rose-500 py-3.5 text-sm font-extrabold text-zinc-950 transition hover:bg-rose-400 active:scale-[0.98] disabled:opacity-50"
           >
-            {saving ? 'Guardando...' : 'GUARDAR GASTO'}
+            {saving ? 'Guardando...' : expense ? 'GUARDAR CAMBIOS' : 'GUARDAR GASTO'}
           </button>
         </form>
       </div>

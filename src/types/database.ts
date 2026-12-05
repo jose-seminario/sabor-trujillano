@@ -45,6 +45,7 @@ export interface Order {
   quantity: number;
   total_amount: number;
   amount_paid: number;
+  is_fiado_open?: boolean;
   note: string | null;
   is_extra: boolean;
   kitchen_status: KitchenStatus;

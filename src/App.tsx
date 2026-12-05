@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from './components/AppShell';
 import { CashflowView } from './components/CashflowView';
+import { ChangePinModal } from './components/ChangePinModal';
 import { DeliveriesView } from './components/DeliveriesView';
 import { FiadosView } from './components/FiadosView';
 import { KitchenView } from './components/KitchenView';
@@ -9,15 +10,53 @@ import { MenuView } from './components/MenuView';
 import { useAppData } from './hooks/useAppData';
 import { extractStaffUser } from './lib/auth';
 import { getLocalDateISO } from './lib/dates';
+import { unlockAudioContext } from './lib/sound';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import type { AppTab, StaffUser } from './types/database';
+
+const SOUND_STORAGE_KEY = 'st_sound_enabled';
 
 export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<StaffUser | null>(null);
   const [activeTab, setActiveTab] = useState<AppTab>('menu');
   const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateISO());
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem(SOUND_STORAGE_KEY);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [showChangePinModal, setShowChangePinModal] = useState(false);
+  const activeUserIdRef = useRef<string | null>(null);
+
+  // Unlock Web Audio API on first user tap so mobile Safari/Chrome allows kitchen chimes
+  useEffect(() => {
+    const unlock = () => {
+      unlockAudioContext();
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  const handleToggleSound = () => {
+    unlockAudioContext();
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SOUND_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!supabase) {
@@ -29,7 +68,11 @@ export function App() {
 
     void supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
+      if (data.session?.access_token && supabase) {
+        void supabase.realtime.setAuth(data.session.access_token);
+      }
       const staff = extractStaffUser(data.session?.user ?? null);
+      activeUserIdRef.current = staff?.id ?? null;
       setUser(staff);
       if (staff) {
         setActiveTab(staff.defaultView);
@@ -38,9 +81,21 @@ export function App() {
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session?.access_token && supabase) {
+        void supabase.realtime.setAuth(session.access_token);
+      }
       const staff = extractStaffUser(session?.user ?? null);
-      setUser(staff);
-      if (event === 'SIGNED_IN' && staff) {
+      const prevUserId = activeUserIdRef.current;
+      activeUserIdRef.current = staff?.id ?? null;
+
+      setUser((prev) => {
+        if (!staff) return null;
+        if (prev && prev.id === staff.id && prev.username === staff.username) {
+          return prev;
+        }
+        return staff;
+      });
+      if (event === 'SIGNED_IN' && staff && prevUserId !== staff.id) {
         setActiveTab(staff.defaultView);
       }
       setAuthReady(true);
@@ -50,6 +105,7 @@ export function App() {
       mounted = false;
       sub.subscription.unsubscribe();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const appData = useAppData(user, soundEnabled);
@@ -109,7 +165,8 @@ export function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         realtimeState={appData.realtimeState}
-        onRefresh={() => void appData.refreshAll()}
+        onRefresh={() => void appData.refreshAll({ silent: true })}
+        onOpenChangePin={() => setShowChangePinModal(true)}
         onLogout={() => void handleLogout()}
         badges={badges}
       >
@@ -142,7 +199,7 @@ export function App() {
                 selectedDate={selectedDate}
                 onDateChange={setSelectedDate}
                 soundEnabled={soundEnabled}
-                onToggleSound={() => setSoundEnabled((s) => !s)}
+                onToggleSound={handleToggleSound}
                 onMarkDishBatchReady={appData.markDishBatchReady}
                 onSetOrderStatus={appData.setOrderKitchenStatus}
               />
@@ -181,6 +238,17 @@ export function App() {
           </>
         )}
       </AppShell>
+
+      {showChangePinModal && (
+        <ChangePinModal
+          user={user}
+          onClose={() => setShowChangePinModal(false)}
+          onSuccess={() => {
+            setShowChangePinModal(false);
+            appData.pushToast('Clave actualizada correctamente', 'success');
+          }}
+        />
+      )}
 
       {/* Toast Stack */}
       {appData.toasts.length > 0 && (

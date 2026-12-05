@@ -1,22 +1,20 @@
 import type { User } from '@supabase/supabase-js';
+import { supabase } from './supabase';
 import type { AppTab, StaffUser } from '../types/database';
 
 export const STAFF_PROFILES: Array<{
   username: 'zack' | 'medelin';
   displayName: string;
-  subtitle: string;
   defaultView: AppTab;
 }> = [
   {
     username: 'zack',
     displayName: 'Zack',
-    subtitle: 'Pedidos, entregas y cobros',
     defaultView: 'menu',
   },
   {
     username: 'medelin',
     displayName: 'Medelin',
-    subtitle: 'Cocina en vivo y preparación',
     defaultView: 'cocina',
   },
 ];
@@ -30,6 +28,23 @@ export function toStaffEmail(username: string): string {
 export function toStaffPassword(pin: string): string {
   const clean = pin.trim();
   return `zm-${clean}`;
+}
+
+export async function updateStaffPin(newPin: string): Promise<{ error: string | null }> {
+  const clean = newPin.trim();
+  if (!/^\d{4}$/.test(clean)) {
+    return { error: 'La clave debe tener exactamente 4 números.' };
+  }
+  if (!supabase) {
+    return { error: 'Supabase no está configurado.' };
+  }
+  const { error } = await supabase.auth.updateUser({
+    password: toStaffPassword(clean),
+  });
+  if (error) {
+    return { error: error.message };
+  }
+  return { error: null };
 }
 
 export function extractStaffUser(user: User | null): StaffUser | null {

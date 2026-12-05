@@ -29,6 +29,7 @@ export function MenuEditorModal({ item, onClose, onSave, onDelete }: MenuEditorM
   const [price, setPrice] = useState(item ? String(item.price) : '');
   const [isActive, setIsActive] = useState(item?.is_active ?? true);
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +51,10 @@ export function MenuEditorModal({ item, onClose, onSave, onDelete }: MenuEditorM
 
   const handleDelete = async () => {
     if (!item || saving) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
     setSaving(true);
     const ok = await onDelete(item.id);
     setSaving(false);
@@ -149,10 +154,14 @@ export function MenuEditorModal({ item, onClose, onSave, onDelete }: MenuEditorM
                 type="button"
                 disabled={saving}
                 onClick={() => void handleDelete()}
-                className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20"
+                className={`flex h-11 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition ${
+                  confirmDelete
+                    ? 'border-rose-500 bg-rose-500 font-extrabold text-zinc-950 hover:bg-rose-400'
+                    : 'border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
+                }`}
               >
                 <Trash2 className="h-4 w-4" />
-                <span>Eliminar</span>
+                <span>{confirmDelete ? '¿Seguro? Borrar' : 'Eliminar'}</span>
               </button>
             )}
             <button
