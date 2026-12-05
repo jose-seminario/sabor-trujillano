@@ -93,23 +93,18 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                   setSelectedUser(profile.username);
                   setErrorMsg(null);
                 }}
-                className={`flex flex-col items-start rounded-2xl border p-3.5 text-left transition active:scale-[0.98] ${
+                className={`flex items-center justify-between rounded-2xl border px-4 py-3.5 text-left transition active:scale-[0.98] ${
                   active
                     ? 'border-amber-500/60 bg-amber-500/10 shadow-[0_0_24px_-8px_rgba(245,158,11,0.35)]'
                     : 'border-white/[0.08] bg-[#111115] hover:border-white/15 hover:bg-[#16161c]'
                 }`}
               >
-                <div className="flex w-full items-center justify-between">
-                  <span className="text-sm font-bold text-white">{profile.displayName}</span>
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      active ? 'bg-amber-400' : 'bg-zinc-700'
-                    }`}
-                  />
-                </div>
-                <span className="mt-1 text-[11px] leading-tight text-zinc-400">
-                  {profile.subtitle}
-                </span>
+                <span className="text-sm font-bold text-white">{profile.displayName}</span>
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    active ? 'bg-amber-400' : 'bg-zinc-700'
+                  }`}
+                />
               </button>
             );
           })}
