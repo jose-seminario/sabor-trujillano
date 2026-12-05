@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Delete, Lock, ShieldCheck } from 'lucide-react';
+import logoBanner from '../assets/logo-sabor-trujillano.png';
 import { STAFF_PROFILES, toStaffEmail, toStaffPassword } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 
@@ -72,15 +73,12 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
       <div className="pointer-events-none absolute -top-40 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-amber-500/10 blur-[120px]" />
 
       <div className="relative w-full max-w-sm">
-        <div className="mb-6 flex flex-col items-center text-center">
+        <div className="mb-7 flex flex-col items-center text-center">
           <img
-            src="/logo-sabor-trujillano.png"
+            src={logoBanner}
             alt="Sabor Trujillano · Desayunos y Almuerzos"
-            className="mx-auto h-auto w-64 object-contain mix-blend-screen sm:w-72"
+            className="mx-auto h-auto w-72 object-contain mix-blend-screen sm:w-80"
           />
-          <p className="mt-2 text-xs text-zinc-400">
-            Sistema interno · Zack y Medelin
-          </p>
         </div>
 
         {/* Profile Selector */}

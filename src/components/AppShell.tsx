@@ -8,6 +8,7 @@ import {
   UtensilsCrossed,
   Wallet,
 } from 'lucide-react';
+import logoMark from '../assets/logo-mark.png';
 import type { RealtimeState } from '../hooks/useAppData';
 import type { AppTab, StaffUser } from '../types/database';
 
@@ -63,7 +64,7 @@ export function AppShell({
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-amber-500/30 bg-[#0B0B0E]">
               <img
-                src="/logo-mark.png"
+                src={logoMark}
                 alt="Sabor Trujillano"
                 className="h-8 w-8 object-contain mix-blend-screen"
               />
