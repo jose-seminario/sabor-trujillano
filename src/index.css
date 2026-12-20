@@ -214,21 +214,11 @@
 }
 
 .animate-modal-in {
-  animation: sheetSpringIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: dialogPopIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-modal-out {
-  animation: sheetSpringOut 0.2s cubic-bezier(0.4, 0, 1, 1) both;
-}
-
-@media (min-width: 640px) {
-  .animate-modal-in {
-    animation: dialogPopIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  .animate-modal-out {
-    animation: dialogPopOut 0.19s cubic-bezier(0.4, 0, 1, 1) both;
-  }
+  animation: dialogPopOut 0.19s cubic-bezier(0.4, 0, 1, 1) both;
 }
 
 .animate-item-in {

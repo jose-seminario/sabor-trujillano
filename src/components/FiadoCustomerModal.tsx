@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CalendarDays,
   Clock,
@@ -82,6 +83,15 @@ export function FiadoCustomerModal({
     return () => window.clearTimeout(t);
   }, [confirmDeleteId]);
 
+  // Lock background page scroll while modal is open
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
   // Close on Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -158,9 +168,9 @@ export function FiadoCustomerModal({
 
   let staggerCounter = 0;
 
-  return (
+  return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-md sm:items-center sm:p-4 ${
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-lg ${
         isClosing ? 'animate-backdrop-out' : 'animate-backdrop-in'
       }`}
       onClick={requestClose}
@@ -169,18 +179,13 @@ export function FiadoCustomerModal({
       aria-label={`Detalle de fiados de ${balance.customer.name}`}
     >
       <div
-        className={`flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-[#0E0E12] shadow-2xl shadow-black/80 sm:rounded-3xl ${
+        className={`flex max-h-[82dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#0E0E12] shadow-2xl shadow-black/90 ${
           isClosing ? 'animate-modal-out' : 'animate-modal-in'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Mobile drag handle */}
-        <div className="flex justify-center pt-2.5 sm:hidden">
-          <div className="h-1 w-10 rounded-full bg-white/15" />
-        </div>
-
-        {/* Header */}
-        <div className="relative overflow-hidden border-b border-white/[0.08] px-5 pb-4 pt-3 sm:pt-4">
+        {/* Header (shrink-0 prevents clipping the total amount on short mobile screens) */}
+        <div className="relative shrink-0 overflow-hidden border-b border-white/[0.08] px-5 pb-3.5 pt-4">
           <div className="pointer-events-none absolute -right-12 -top-12 h-32 w-32 rounded-full bg-amber-500/10 blur-3xl" />
 
           <div className="relative flex items-start justify-between gap-3">
@@ -209,14 +214,14 @@ export function FiadoCustomerModal({
             </button>
           </div>
 
-          <div className="relative mt-3.5 flex items-end justify-between rounded-2xl border border-amber-500/20 bg-gradient-to-r from-amber-500/10 via-[#141310] to-[#121216] px-4 py-3">
+          <div className="relative mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/20 bg-gradient-to-r from-amber-500/10 via-[#141310] to-[#121216] px-4 py-2.5">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300/80">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-amber-300/80">
                 Total pendiente
               </span>
               <p
                 key={amountKey}
-                className="animate-amount-flash font-mono text-2xl font-extrabold text-amber-400 tabular-nums"
+                className="animate-amount-flash font-mono text-2xl font-extrabold leading-tight text-amber-400 tabular-nums"
               >
                 {formatUSD(balance.totalDebt)}
               </p>
@@ -230,7 +235,7 @@ export function FiadoCustomerModal({
         </div>
 
         {/* Scrollable Order History Grouped by Local Day */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4">
           {dayGroups.length === 0 ? (
             <p className="py-8 text-center text-xs text-zinc-500">
               No quedan pedidos pendientes para {balance.customer.name}.
@@ -383,7 +388,7 @@ export function FiadoCustomerModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="grid grid-cols-[auto_1fr] gap-2 border-t border-white/[0.08] bg-[#0B0B0F] px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3.5">
+        <div className="grid shrink-0 grid-cols-[auto_1fr] gap-2 border-t border-white/[0.08] bg-[#0B0B0F] px-5 py-3.5">
           <a
             href={whatsAppUrl}
             target="_blank"
@@ -406,6 +411,7 @@ export function FiadoCustomerModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
