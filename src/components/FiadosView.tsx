@@ -1,18 +1,16 @@
 import { useMemo, useState } from 'react';
-import {
-  BookUser,
-  ChevronDown,
-  ChevronUp,
-  CreditCard,
-  MessageCircle,
-  Search,
-  Users,
-} from 'lucide-react';
-import { formatShortDate } from '../lib/dates';
+import { BookUser, ChevronRight, Search, Users } from 'lucide-react';
+import { formatLocalDateTime } from '../lib/dates';
 import { formatUSD, roundMoney } from '../lib/money';
 import { rankAndFilterCustomers } from '../lib/text';
-import type { Customer, CustomerBalance, OrderPaymentMethod } from '../types/database';
+import type {
+  Customer,
+  CustomerBalance,
+  Order,
+  OrderPaymentMethod,
+} from '../types/database';
 import { CustomersModal } from './CustomersModal';
+import { FiadoCustomerModal } from './FiadoCustomerModal';
 import { FiadoPaymentModal } from './FiadoPaymentModal';
 
 interface FiadosViewProps {
@@ -24,6 +22,7 @@ interface FiadosViewProps {
     paymentMethod: OrderPaymentMethod;
     referenceNote?: string;
   }) => Promise<boolean>;
+  onDeleteOrder: (order: Order) => Promise<boolean>;
   onCreateCustomer: (input: { name: string; phone?: string; notes?: string }) => Promise<Customer | null>;
   onUpdateCustomer: (
     id: number,
@@ -35,11 +34,12 @@ export function FiadosView({
   customerBalances,
   customers,
   onRecordPayment,
+  onDeleteOrder,
   onCreateCustomer,
   onUpdateCustomer,
 }: FiadosViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
   const [paymentTarget, setPaymentTarget] = useState<CustomerBalance | null>(null);
   const [showCustomersModal, setShowCustomersModal] = useState(false);
 
@@ -50,6 +50,11 @@ export function FiadosView({
         .sort((a, b) => b.totalDebt - a.totalDebt || a.customer.name.localeCompare(b.customer.name)),
     [customerBalances],
   );
+
+  const selectedBalance = useMemo(() => {
+    if (selectedCustomerId === null) return null;
+    return customerBalances.find((b) => b.customer.id === selectedCustomerId) ?? null;
+  }, [customerBalances, selectedCustomerId]);
 
   const totalPending = useMemo(
     () => roundMoney(debtors.reduce((acc, d) => acc + d.totalDebt, 0)),
@@ -73,7 +78,7 @@ export function FiadosView({
       `Hola ${entry.customer.name}, te comparto el resumen de tu cuenta con Sabor Trujillano:`,
       ...entry.openOrders.map((o) => {
         const rem = roundMoney(o.total_amount - o.amount_paid);
-        return `• ${formatShortDate(o.delivery_date)}: ${o.quantity}× ${o.item_name} (${formatUSD(rem)})`;
+        return `• ${formatLocalDateTime(o.created_at)}: ${o.quantity}× ${o.item_name} (${formatUSD(rem)})`;
       }),
       `Total pendiente: ${formatUSD(entry.totalDebt)}. ¡Gracias!`,
     ];
@@ -88,7 +93,7 @@ export function FiadosView({
         <div>
           <h1 className="text-lg font-bold tracking-tight text-white">Libreta de Fiados</h1>
           <p className="text-xs text-zinc-400">
-            Cuentas acumuladas por cliente. Registra pagos en efectivo o cuando te muestren transferencia.
+            Toca un cliente para ver sus pedidos por día, eliminar errores o registrar pagos.
           </p>
         </div>
 
@@ -134,7 +139,7 @@ export function FiadosView({
         />
       </div>
 
-      {/* Debtors List */}
+      {/* Minimalist Debtors List: Name + Amount Only (click to open animated modal) */}
       {filteredDebtors.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/10 bg-[#0E0E12] px-6 py-12 text-center">
           <BookUser className="mb-2.5 h-8 w-8 text-emerald-400/70" />
@@ -148,145 +153,55 @@ export function FiadosView({
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredDebtors.map((entry) => {
-            const expanded = expandedId === entry.customer.id;
-            return (
-              <div
-                key={entry.customer.id}
-                className="overflow-hidden rounded-3xl border border-white/[0.08] bg-[#111115]"
-              >
-                <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedId((curr) =>
-                        curr === entry.customer.id ? null : entry.customer.id,
-                      )
-                    }
-                    className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h2 className="truncate text-base font-bold text-white">
-                          {entry.customer.name}
-                        </h2>
-                        {expanded ? (
-                          <ChevronUp className="h-4 w-4 text-zinc-500" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4 text-zinc-500" />
-                        )}
-                      </div>
-                      <p className="mt-0.5 text-xs text-zinc-400">
-                        {entry.openOrders.length}{' '}
-                        {entry.openOrders.length === 1 ? 'pedido pendiente' : 'pedidos pendientes'}
-                      </p>
-                    </div>
-
-                    <div className="text-right">
-                      <span className="text-[11px] uppercase tracking-wider text-zinc-500">
-                        Debe
-                      </span>
-                      <p className="font-mono text-xl font-extrabold text-amber-400 tabular-nums">
-                        {formatUSD(entry.totalDebt)}
-                      </p>
-                    </div>
-                  </button>
-
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={buildWhatsAppUrl(entry)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex h-10 items-center justify-center gap-1.5 rounded-2xl border border-white/[0.08] bg-[#16161C] px-3 text-xs font-semibold text-zinc-200 transition hover:border-emerald-500/40 hover:text-emerald-300"
-                      title="Enviar resumen por WhatsApp"
-                    >
-                      <MessageCircle className="h-4 w-4" />
-                      <span>WhatsApp</span>
-                    </a>
-
-                    <button
-                      type="button"
-                      onClick={() => setPaymentTarget(entry)}
-                      className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-emerald-500 px-4 text-xs font-extrabold text-zinc-950 transition hover:bg-emerald-400 active:scale-[0.98] sm:flex-none"
-                    >
-                      <CreditCard className="h-4 w-4" />
-                      <span>REGISTRAR PAGO</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Expanded itemized history */}
-                {expanded && (
-                  <div className="space-y-3 border-t border-white/[0.07] bg-[#0B0B0F] p-4">
-                    <div className="space-y-1.5">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                        Detalle de pedidos fiados
-                      </p>
-                      {entry.openOrders.map((order) => {
-                        const rem = roundMoney(order.total_amount - order.amount_paid);
-                        return (
-                          <div
-                            key={order.id}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.05] bg-[#131318] px-3 py-2"
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-semibold text-zinc-200">
-                                <span className="font-mono text-amber-400">
-                                  {order.quantity}×
-                                </span>{' '}
-                                {order.item_name}
-                                {order.note ? (
-                                  <span className="text-zinc-400"> · {order.note}</span>
-                                ) : null}
-                              </p>
-                              <p className="text-[11px] text-zinc-500">
-                                {formatShortDate(order.delivery_date)}
-                                {order.amount_paid > 0
-                                  ? ` · Abonado ${formatUSD(order.amount_paid)} de ${formatUSD(order.total_amount)}`
-                                  : ''}
-                              </p>
-                            </div>
-                            <span className="shrink-0 font-mono text-xs font-bold text-amber-300 tabular-nums">
-                              {formatUSD(rem)}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {entry.recentPayments.length > 0 && (
-                      <div className="space-y-1.5 pt-1">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                          Pagos recientes
-                        </p>
-                        {entry.recentPayments.slice(0, 4).map((pay) => (
-                          <div
-                            key={pay.id}
-                            className="flex items-center justify-between rounded-xl bg-[#111115] px-3 py-2 text-xs"
-                          >
-                            <span className="text-zinc-400">
-                              {formatShortDate(pay.payment_date)} ·{' '}
-                              <span className="text-zinc-200">
-                                {pay.payment_method === 'transferencia'
-                                  ? 'Transferencia'
-                                  : 'Efectivo'}
-                              </span>
-                              {pay.reference_note ? ` (${pay.reference_note})` : ''}
-                            </span>
-                            <span className="font-mono font-bold text-emerald-400 tabular-nums">
-                              +{formatUSD(pay.amount)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
+        <div className="space-y-2.5">
+          {filteredDebtors.map((entry, idx) => (
+            <button
+              key={entry.customer.id}
+              type="button"
+              style={{ animationDelay: `${Math.min(idx * 35, 280)}ms` }}
+              onClick={() => setSelectedCustomerId(entry.customer.id)}
+              className="animate-item-in group flex w-full items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#111115] px-5 py-4 text-left transition hover:border-amber-500/40 hover:bg-[#16161C] active:scale-[0.985]"
+            >
+              <div className="min-w-0">
+                <h2 className="truncate text-base font-bold text-white transition group-hover:text-amber-200">
+                  {entry.customer.name}
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-500">
+                  {entry.openOrders.length}{' '}
+                  {entry.openOrders.length === 1 ? 'pedido pendiente' : 'pedidos pendientes'}
+                </p>
               </div>
-            );
-          })}
+
+              <div className="flex shrink-0 items-center gap-3">
+                <div className="text-right">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Debe
+                  </span>
+                  <span className="font-mono text-xl font-extrabold text-amber-400 tabular-nums">
+                    {formatUSD(entry.totalDebt)}
+                  </span>
+                </div>
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.04] text-zinc-500 transition group-hover:translate-x-0.5 group-hover:bg-amber-500/15 group-hover:text-amber-300">
+                  <ChevronRight className="h-4 w-4" />
+                </span>
+              </div>
+            </button>
+          ))}
         </div>
+      )}
+
+      {/* Animated Customer Fiado Detail Modal */}
+      {selectedBalance && (
+        <FiadoCustomerModal
+          balance={selectedBalance}
+          onClose={() => setSelectedCustomerId(null)}
+          onDeleteOrder={onDeleteOrder}
+          whatsAppUrl={buildWhatsAppUrl(selectedBalance)}
+          onOpenPayment={(bal) => {
+            setSelectedCustomerId(null);
+            setPaymentTarget(bal);
+          }}
+        />
       )}
 
       {paymentTarget && (

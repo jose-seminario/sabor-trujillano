@@ -80,3 +80,38 @@ export function formatTimeShort(isoTimestamp: string): string {
     minute: '2-digit',
   });
 }
+
+/**
+ * Converts a UTC ISO timestamp (e.g. orders.created_at) into the phone's local calendar date (YYYY-MM-DD).
+ */
+export function getLocalDateFromTimestamp(isoTimestamp: string): string {
+  const dt = new Date(isoTimestamp);
+  if (Number.isNaN(dt.getTime())) return getLocalDateISO();
+  return getLocalDateISO(dt);
+}
+
+/**
+ * Formats a UTC ISO timestamp into a compact Spanish date + time string in the phone's local timezone.
+ * Example: "Sáb 19 Dic · 6:13 p. m."
+ */
+export function formatLocalDateTime(isoTimestamp: string): string {
+  const dt = new Date(isoTimestamp);
+  if (Number.isNaN(dt.getTime())) return '';
+  const datePart = `${WEEKDAYS_SHORT[dt.getDay()]} ${dt.getDate()} ${MONTHS_SHORT[dt.getMonth()]}`;
+  const timePart = dt.toLocaleTimeString('es-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  return `${datePart} · ${timePart}`;
+}
+
+/**
+ * Formats a day group header label based on the phone's local calendar ("Hoy · Sáb 20 Dic", "Ayer · Vie 19 Dic", or "Jue 18 Dic").
+ */
+export function formatDayGroupHeader(localIsoDate: string): string {
+  const today = getLocalDateISO();
+  const yesterday = addDays(today, -1);
+  if (localIsoDate === today) return `Hoy · ${formatShortDate(localIsoDate)}`;
+  if (localIsoDate === yesterday) return `Ayer · ${formatShortDate(localIsoDate)}`;
+  return formatShortDate(localIsoDate);
+}

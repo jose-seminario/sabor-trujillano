@@ -761,6 +761,31 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
     [fetchAll, pushToast],
   );
 
+  const deleteOrder = useCallback(
+    async (order: Order): Promise<boolean> => {
+      if (!supabase) return false;
+
+      if (order.payment_status === 'fiado' && order.amount_paid > 0) {
+        pushToast(
+          'Este pedido ya tiene un abono aplicado y no puede eliminarse directamente.',
+          'warning',
+        );
+        return false;
+      }
+
+      const { error } = await supabase.from('orders').delete().eq('id', order.id);
+      if (error) {
+        pushToast(`Error eliminando pedido: ${error.message}`, 'error');
+        return false;
+      }
+
+      setOrders((prev) => prev.filter((o) => o.id !== order.id));
+      pushToast(`Eliminado: ${order.quantity}× ${order.item_name}`, 'info');
+      return true;
+    },
+    [pushToast],
+  );
+
   const upsertMenuItem = useCallback(
     async (input: {
       id?: number;
@@ -926,6 +951,7 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
     deliverOrderFiado,
     undoDeliveryToReady,
     recordFiadoPayment,
+    deleteOrder,
     upsertMenuItem,
     deleteMenuItem,
     saveExpense,

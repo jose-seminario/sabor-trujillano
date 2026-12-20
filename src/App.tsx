@@ -221,6 +221,7 @@ export function App() {
                 customerBalances={appData.customerBalances}
                 customers={appData.customers}
                 onRecordPayment={appData.recordFiadoPayment}
+                onDeleteOrder={appData.deleteOrder}
                 onCreateCustomer={appData.createCustomer}
                 onUpdateCustomer={appData.updateCustomer}
               />
