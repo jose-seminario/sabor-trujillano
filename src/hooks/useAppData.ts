@@ -786,6 +786,40 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
     [pushToast],
   );
 
+  const updateOrderDate = useCallback(
+    async (
+      orderId: number,
+      input: { deliveryDate: string; createdAtISO: string },
+    ): Promise<boolean> => {
+      if (!supabase) return false;
+
+      const { data, error } = await supabase
+        .from('orders')
+        .update({
+          delivery_date: input.deliveryDate,
+          created_at: input.createdAtISO,
+        })
+        .eq('id', orderId)
+        .select('*')
+        .single();
+
+      if (error) {
+        pushToast(`Error cambiando fecha: ${error.message}`, 'error');
+        return false;
+      }
+
+      const normalized = normalizeOrder(data);
+      setOrders((prev) =>
+        prev
+          .map((o) => (o.id === orderId ? normalized : o))
+          .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id),
+      );
+      pushToast('Fecha del pedido actualizada', 'success');
+      return true;
+    },
+    [pushToast],
+  );
+
   const upsertMenuItem = useCallback(
     async (input: {
       id?: number;
@@ -952,6 +986,7 @@ export function useAppData(user: StaffUser | null, soundEnabled: boolean) {
     undoDeliveryToReady,
     recordFiadoPayment,
     deleteOrder,
+    updateOrderDate,
     upsertMenuItem,
     deleteMenuItem,
     saveExpense,

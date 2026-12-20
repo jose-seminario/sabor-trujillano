@@ -23,6 +23,10 @@ interface FiadosViewProps {
     referenceNote?: string;
   }) => Promise<boolean>;
   onDeleteOrder: (order: Order) => Promise<boolean>;
+  onUpdateOrderDate: (
+    orderId: number,
+    input: { deliveryDate: string; createdAtISO: string },
+  ) => Promise<boolean>;
   onCreateCustomer: (input: { name: string; phone?: string; notes?: string }) => Promise<Customer | null>;
   onUpdateCustomer: (
     id: number,
@@ -35,6 +39,7 @@ export function FiadosView({
   customers,
   onRecordPayment,
   onDeleteOrder,
+  onUpdateOrderDate,
   onCreateCustomer,
   onUpdateCustomer,
 }: FiadosViewProps) {
@@ -196,6 +201,7 @@ export function FiadosView({
           balance={selectedBalance}
           onClose={() => setSelectedCustomerId(null)}
           onDeleteOrder={onDeleteOrder}
+          onUpdateOrderDate={onUpdateOrderDate}
           whatsAppUrl={buildWhatsAppUrl(selectedBalance)}
           onOpenPayment={(bal) => {
             setSelectedCustomerId(null);

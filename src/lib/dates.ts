@@ -115,3 +115,34 @@ export function formatDayGroupHeader(localIsoDate: string): string {
   if (localIsoDate === yesterday) return `Ayer · ${formatShortDate(localIsoDate)}`;
   return formatShortDate(localIsoDate);
 }
+
+/**
+ * Extracts local HH:mm (24h) from a UTC ISO timestamp for <input type="time">.
+ */
+export function getLocalTimeHHMM(isoTimestamp: string): string {
+  const dt = new Date(isoTimestamp);
+  if (Number.isNaN(dt.getTime())) return '12:00';
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/**
+ * Combines a local calendar date (YYYY-MM-DD) and local time (HH:mm) into a UTC ISO timestamp string.
+ */
+export function combineLocalDateAndTimeToISO(
+  localDate: string,
+  localTimeHHMM: string,
+): string | null {
+  const dateParts = localDate.split('-').map(Number);
+  if (dateParts.length !== 3 || dateParts.some((n) => !Number.isFinite(n))) return null;
+  const [y, m, d] = dateParts;
+
+  const timeParts = localTimeHHMM.split(':').map(Number);
+  const hh = Number.isFinite(timeParts[0]) ? timeParts[0] : 12;
+  const mm = Number.isFinite(timeParts[1]) ? timeParts[1] : 0;
+
+  const dt = new Date(y, m - 1, d, hh, mm, 0, 0);
+  if (Number.isNaN(dt.getTime())) return null;
+  return dt.toISOString();
+}
